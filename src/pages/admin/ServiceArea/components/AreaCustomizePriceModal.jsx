@@ -55,6 +55,8 @@ function AreaCustomizePriceModal({ isModalOpen, area, onClose }) {
         const isCustomActive = existing ? existing.status === "active" : false;
         const regMrp = Number(prod.mrp) || 0;
         const regSelling = Number(prod.sellingPrice) || 0;
+        const rawSpecificMrp = existing?.specificPincodeMrp ?? existing?.specificpincodemrp;
+        const rawSpecificSelling = existing?.specificPincodeSellingPrice ?? existing?.specificpincodesellingprice;
 
         return {
           _id: prod._id,
@@ -69,6 +71,8 @@ function AreaCustomizePriceModal({ isModalOpen, area, onClose }) {
           customizeMrp: existing?.customizeMrp !== undefined ? Number(existing.customizeMrp) : regMrp,
           customizeSellingPrice: existing?.customizeSellingPrice !== undefined ? Number(existing.customizeSellingPrice) : regSelling,
           durationDays: existing?.durationDays !== undefined ? Number(existing.durationDays) : 15,
+          specificPincodeMrp: rawSpecificMrp !== undefined && rawSpecificMrp !== null ? Number(rawSpecificMrp) : null,
+          specificPincodeSellingPrice: rawSpecificSelling !== undefined && rawSpecificSelling !== null ? Number(rawSpecificSelling) : null,
         };
       });
 
@@ -84,10 +88,23 @@ function AreaCustomizePriceModal({ isModalOpen, area, onClose }) {
   const handleFieldChange = (id, field, value) => {
     setProducts((prev) =>
       prev.map((item) => {
-        if (item._id === id) {
-          return { ...item, [field]: value };
+        if (item._id !== id) return item;
+        if (field === "enabled" && value) {
+          return {
+            ...item,
+            enabled: true,
+            customizeMrp:
+              item.customizeMrp !== null && item.customizeMrp !== undefined && item.customizeMrp !== ""
+                ? item.customizeMrp
+                : item.mrp,
+            customizeSellingPrice:
+              item.customizeSellingPrice !== null && item.customizeSellingPrice !== undefined && item.customizeSellingPrice !== ""
+                ? item.customizeSellingPrice
+                : item.sellingPrice,
+            durationDays: item.durationDays || globalDuration || 15,
+          };
         }
-        return item;
+        return { ...item, [field]: value };
       })
     );
   };
@@ -106,14 +123,19 @@ function AreaCustomizePriceModal({ isModalOpen, area, onClose }) {
     message.success(`Applied duration of ${globalDuration} days to all products.`);
   };
 
+  const toNumberOrNull = (val) =>
+    val !== null && val !== undefined && val !== "" && !Number.isNaN(Number(val)) ? Number(val) : null;
+
   const handleSave = async () => {
     setSaving(true);
     try {
       const payload = products.map((item) => ({
         productId: item._id,
-        customizeMrp: Number(item.customizeMrp) || Number(item.mrp),
-        customizeSellingPrice: Number(item.customizeSellingPrice) || Number(item.sellingPrice),
-        durationDays: Number(item.durationDays) || 15,
+        customizeMrp: toNumberOrNull(item.customizeMrp) ?? Number(item.mrp),
+        customizeSellingPrice: toNumberOrNull(item.customizeSellingPrice) ?? Number(item.sellingPrice),
+        specificPincodeMrp: toNumberOrNull(item.specificPincodeMrp),
+        specificPincodeSellingPrice: toNumberOrNull(item.specificPincodeSellingPrice),
+        durationDays: toNumberOrNull(item.durationDays) ?? 15,
         status: item.enabled ? "active" : "inactive",
       }));
 
@@ -142,6 +164,7 @@ function AreaCustomizePriceModal({ isModalOpen, area, onClose }) {
     {
       title: "Product",
       key: "product",
+      width: 195,
       render: (_, record) => {
         const imgSrc = record.primary_image
           ? record.primary_image.startsWith("http")
@@ -149,21 +172,24 @@ function AreaCustomizePriceModal({ isModalOpen, area, onClose }) {
             : `${BASE_URL}/${record.primary_image}`
           : "";
         return (
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
             {imgSrc ? (
               <img
                 src={imgSrc}
                 alt={record.name}
-                className="w-12 h-12 object-cover rounded border"
+                className="w-9 h-9 object-cover rounded border shrink-0"
                 onError={(e) => {
                   e.target.style.display = "none";
                 }}
               />
             ) : null}
-            <div>
-              <div className="font-semibold text-gray-800">{record.name}</div>
-              <div className="text-xs text-gray-500">
-                {record.sellingUnit || record.unitOfMeasurement || ""} {record.sku ? `• SKU: ${record.sku}` : ""}
+            <div className="min-w-0">
+              <div className="font-semibold text-gray-800 text-xs leading-tight truncate" title={record.name}>
+                {record.name}
+              </div>
+              <div className="text-[11px] text-gray-500 truncate">
+                {record.sellingUnit || record.unitOfMeasurement || ""}
+                {record.sku ? ` • ${record.sku}` : ""}
               </div>
             </div>
           </div>
@@ -171,87 +197,144 @@ function AreaCustomizePriceModal({ isModalOpen, area, onClose }) {
       },
     },
     {
-      title: "Regular MRP",
-      dataIndex: "mrp",
-      key: "mrp",
-      width: 120,
-      render: (val) => <span className="text-gray-500">₹{val}</span>,
+      title: "Regular Price",
+      children: [
+        {
+          title: "MRP",
+          dataIndex: "mrp",
+          key: "mrp",
+          width: 68,
+          align: "center",
+          render: (val) => <span className="text-gray-500 text-xs">₹{val}</span>,
+        },
+        {
+          title: "Selling",
+          dataIndex: "sellingPrice",
+          key: "sellingPrice",
+          width: 74,
+          align: "center",
+          render: (val) => <span className="font-medium text-gray-700 text-xs">₹{val}</span>,
+        },
+      ],
     },
     {
-      title: "Regular Selling Price",
-      dataIndex: "sellingPrice",
-      key: "sellingPrice",
-      width: 150,
-      render: (val) => <span className="font-medium text-gray-700">₹{val}</span>,
+      title: <span className="text-emerald-700 font-semibold">Regional Offer (With Duration)</span>,
+      children: [
+        {
+          title: "Enable",
+          key: "enabled",
+          width: 96,
+          align: "center",
+          render: (_, record) => (
+            <div className="flex items-center justify-center gap-1.5">
+              <Switch
+                size="small"
+                checked={record.enabled}
+                onChange={(checked) => handleFieldChange(record._id, "enabled", checked)}
+              />
+              <Tag color={record.enabled ? "success" : "default"} style={{ marginInlineEnd: 0, fontSize: 11, padding: "0 5px" }}>
+                {record.enabled ? "Active" : "Off"}
+              </Tag>
+            </div>
+          ),
+        },
+        {
+          title: "Customize MRP",
+          key: "customizeMrp",
+          width: 98,
+          align: "center",
+          render: (_, record) => (
+            <InputNumber
+              size="small"
+              min={0}
+              value={record.customizeMrp}
+              disabled={!record.enabled}
+              onChange={(val) => handleFieldChange(record._id, "customizeMrp", val)}
+              style={{ width: 84 }}
+              prefix="₹"
+            />
+          ),
+        },
+        {
+          title: "Customize Selling",
+          key: "customizeSellingPrice",
+          width: 106,
+          align: "center",
+          render: (_, record) => (
+            <InputNumber
+              size="small"
+              min={0}
+              value={record.customizeSellingPrice}
+              disabled={!record.enabled}
+              onChange={(val) => handleFieldChange(record._id, "customizeSellingPrice", val)}
+              style={{ width: 90 }}
+              prefix="₹"
+            />
+          ),
+        },
+        {
+          title: "Duration (Days)",
+          key: "durationDays",
+          width: 82,
+          align: "center",
+          render: (_, record) => (
+            <InputNumber
+              size="small"
+              min={1}
+              value={record.durationDays}
+              disabled={!record.enabled}
+              onChange={(val) => handleFieldChange(record._id, "durationDays", val)}
+              style={{ width: 64 }}
+            />
+          ),
+        },
+      ],
     },
     {
-      title: "Enable Regional Offer",
-      key: "enabled",
-      width: 160,
-      render: (_, record) => (
-        <div className="flex items-center gap-2">
-          <Switch
-            checked={record.enabled}
-            onChange={(checked) => handleFieldChange(record._id, "enabled", checked)}
-          />
-          {record.enabled ? (
-            <Tag color="success">Active</Tag>
-          ) : (
-            <Tag color="default">Off</Tag>
-          )}
-        </div>
-      ),
-    },
-    {
-      title: "Customize MRP (₹)",
-      key: "customizeMrp",
-      width: 150,
-      render: (_, record) => (
-        <InputNumber
-          min={0}
-          value={record.customizeMrp}
-          disabled={!record.enabled}
-          onChange={(val) => handleFieldChange(record._id, "customizeMrp", val)}
-          style={{ width: "100%" }}
-          prefix="₹"
-        />
-      ),
-    },
-    {
-      title: "Customize Selling Price (₹)",
-      key: "customizeSellingPrice",
-      width: 180,
-      render: (_, record) => (
-        <InputNumber
-          min={0}
-          value={record.customizeSellingPrice}
-          disabled={!record.enabled}
-          onChange={(val) => handleFieldChange(record._id, "customizeSellingPrice", val)}
-          style={{ width: "100%" }}
-          prefix="₹"
-        />
-      ),
-    },
-    {
-      title: "Duration (Days)",
-      key: "durationDays",
-      width: 130,
-      render: (_, record) => (
-        <InputNumber
-          min={1}
-          value={record.durationDays}
-          disabled={!record.enabled}
-          onChange={(val) => handleFieldChange(record._id, "durationDays", val)}
-          style={{ width: "100%" }}
-        />
-      ),
+      title: <span className="text-blue-700 font-semibold">Specific Pincode Price</span>,
+      children: [
+        {
+          title: "Pincode MRP",
+          key: "specificPincodeMrp",
+          width: 102,
+          align: "center",
+          render: (_, record) => (
+            <InputNumber
+              size="small"
+              min={0}
+              placeholder="Optional"
+              value={record.specificPincodeMrp}
+              onChange={(val) => handleFieldChange(record._id, "specificPincodeMrp", val)}
+              style={{ width: 88 }}
+              prefix="₹"
+            />
+          ),
+        },
+        {
+          title: "Pincode Selling",
+          key: "specificPincodeSellingPrice",
+          width: 108,
+          align: "center",
+          render: (_, record) => (
+            <InputNumber
+              size="small"
+              min={0}
+              placeholder="Optional"
+              value={record.specificPincodeSellingPrice}
+              onChange={(val) => handleFieldChange(record._id, "specificPincodeSellingPrice", val)}
+              style={{ width: 92 }}
+              prefix="₹"
+            />
+          ),
+        },
+      ],
     },
   ];
 
   return (
     <Modal
       title={
-        <div className="flex items-center gap-2 text-lg">
+        <div className="flex items-center gap-2 text-base">
           <FaTags className="text-emerald-600" />
           <span>
             Customize Regional Price & Duration - {area?.city} ({area?.pincode})
@@ -260,7 +343,10 @@ function AreaCustomizePriceModal({ isModalOpen, area, onClose }) {
       }
       open={isModalOpen}
       onCancel={onClose}
-      width={1100}
+      centered
+      width={1140}
+      style={{ maxWidth: "96vw" }}
+      styles={{ body: { maxHeight: "76vh", overflowY: "auto", paddingTop: 8, paddingBottom: 8 } }}
       footer={[
         <Button key="cancel" onClick={onClose}>
           Cancel
@@ -277,12 +363,12 @@ function AreaCustomizePriceModal({ isModalOpen, area, onClose }) {
         </Button>,
       ]}
     >
-      <div className="py-2">
-        <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-3 mb-4 flex flex-wrap items-center justify-between gap-3 text-sm text-emerald-900">
+      <div className="py-1">
+        <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-2.5 mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-900">
           <div>
             <strong>Region:</strong> {area?.city}, {area?.state} (Pincode: <strong>{area?.pincode}</strong>)
-            <div className="text-xs text-emerald-700 mt-0.5">
-              Admin sets customized MRP, customized Selling Price, and offer validity duration for users in this region.
+            <div className="text-[11px] text-emerald-700 mt-0.5">
+              Enable Regional Offer for duration-based pricing, or set Specific Pincode MRP & Selling Price as permanent/fallback pricing.
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -292,7 +378,7 @@ function AreaCustomizePriceModal({ isModalOpen, area, onClose }) {
               value={globalDuration}
               onChange={(v) => setGlobalDuration(v)}
               size="small"
-              style={{ width: 70 }}
+              style={{ width: 64 }}
             />
             <Button size="small" type="primary" onClick={applyGlobalDuration} style={{ backgroundColor: "#059669", borderColor: "#059669" }}>
               Apply to All
@@ -300,22 +386,24 @@ function AreaCustomizePriceModal({ isModalOpen, area, onClose }) {
           </div>
         </div>
 
-        <div className="mb-3 flex justify-between items-center">
+        <div className="mb-2.5 flex flex-wrap justify-between items-center gap-2">
           <Input.Search
             placeholder="Search products by name or SKU..."
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
-            style={{ maxWidth: 300 }}
+            style={{ maxWidth: 280 }}
+            size="small"
             allowClear
           />
           <div className="text-xs text-gray-500">
             Total Products: <strong>{products.length}</strong> | Active Offers:{" "}
-            <strong>{products.filter((p) => p.enabled).length}</strong>
+            <strong>{products.filter((p) => p.enabled).length}</strong> | Specific Pincode:{" "}
+            <strong>{products.filter((p) => p.specificPincodeMrp != null || p.specificPincodeSellingPrice != null).length}</strong>
           </div>
         </div>
 
         {loading ? (
-          <div className="flex justify-center items-center py-20">
+          <div className="flex justify-center items-center py-16">
             <Spin tip="Loading products & regional prices..." />
           </div>
         ) : (
@@ -323,8 +411,10 @@ function AreaCustomizePriceModal({ isModalOpen, area, onClose }) {
             dataSource={filteredProducts}
             columns={columns}
             rowKey="_id"
-            pagination={{ pageSize: 8, showSizeChanger: false }}
-            size="middle"
+            bordered
+            scroll={{ x: 900 }}
+            pagination={{ pageSize: 8, showSizeChanger: false, size: "small" }}
+            size="small"
           />
         )}
       </div>
