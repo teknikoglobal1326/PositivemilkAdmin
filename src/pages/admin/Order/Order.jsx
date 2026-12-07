@@ -52,6 +52,7 @@ function Order() {
             tab={`Cancelled (${counts.cancelled || 0})`}
             key="cancelled"
           />
+          <TabPane tab={`Failed (${counts.failed || 0})`} key="failed" />
           <TabPane tab={`All (${counts.all || 0})`} key="all" />
         </Tabs>
       </div>
