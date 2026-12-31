@@ -62,11 +62,12 @@ const WalletHistoryTable = ({
             title: "Opening Balance",
             key: "openingBalance",
             align: "center",
-            render: (_, record) => (
-                <Tag color="blue">
-                    ₹{(record.balance_after_action || 0) - (record.amount || 0)}
-                </Tag>
-            ),
+            render: (_, record) => {
+                const closing = Number(record.balance_after_action || 0);
+                const amt = Number(record.amount || 0);
+                const opening = record.action === "debit" ? closing + amt : closing - amt;
+                return <Tag color="blue">₹{opening}</Tag>;
+            },
         },
         {
             title: "Closing Balance",
@@ -77,10 +78,17 @@ const WalletHistoryTable = ({
             ),
         },
         {
-            title: "Add Amount",
+            title: "Amount",
             key: "amount",
             align: "center",
-            render: (_, record) => <Tag color="orange">₹{record.amount || 0}</Tag>,
+            render: (_, record) => {
+                const isDebit = record.action === "debit";
+                return (
+                    <Tag color={isDebit ? "red" : "green"}>
+                        {isDebit ? `-₹${record.amount || 0}` : `+₹${record.amount || 0}`}
+                    </Tag>
+                );
+            },
         },
         {
             title: "DateTime",
